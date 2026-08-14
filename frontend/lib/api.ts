@@ -231,9 +231,7 @@ export const api = {
     ),
 
   getHealth: () =>
-    request<{ status: string; services: { database: boolean; redis: boolean } }>(
-      "/health"
-    ),
+    request<any>("/api/health"),
 };
 
 export function getLiveBusWebSocketUrl(routeId: number): string {

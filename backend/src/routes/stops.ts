@@ -203,15 +203,15 @@ export async function stopsRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       if (!liveFound) {
-        // Fallback schedule-based arrival (15 minutes dummy estimation)
+        // Fallback: indicate schedule is unavailable until static timetables are imported
         arrivals.push({
           route_id: r.route_id,
           route_number: r.route_number,
           destination: r.route_name.split(" → ").pop() || r.route_name,
           vehicle_id: null,
-          eta_seconds: 15 * 60,
-          confidence: 0.5,
-          status: "schedule",
+          eta_seconds: null,
+          confidence: 0.0,
+          status: "unavailable",
           basis: "schedule",
           age_seconds: null,
         });

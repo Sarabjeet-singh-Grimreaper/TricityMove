@@ -88,6 +88,8 @@ export default function StopDetailsScreen() {
         return { label: "Recent GPS", bg: "bg-blue-500/20", text: "text-blue-400" };
       case "stale":
         return { label: "Stale GPS", bg: "bg-orange-500/20", text: "text-orange-400" };
+      case "unavailable":
+        return { label: "Schedule N/A", bg: "bg-red-500/20", text: "text-red-400" };
       case "schedule":
       default:
         return { label: "Scheduled", bg: "bg-gray-500/20", text: "text-gray-400" };
@@ -176,7 +178,8 @@ export default function StopDetailsScreen() {
             keyExtractor={(item, index) => `${item.route_id}-${index}`}
             renderItem={({ item }) => {
               const badge = getConfidenceBadge(item.status);
-              const etaMin = Math.round(item.eta_seconds / 60);
+              const hasEta = item.eta_seconds !== null && item.eta_seconds !== undefined;
+              const etaMin = hasEta ? Math.round(item.eta_seconds / 60) : "--";
 
               return (
                 <View
@@ -208,9 +211,11 @@ export default function StopDetailsScreen() {
                     <Text className="text-brand-500 font-black text-xl">
                       {etaMin}
                     </Text>
-                    <Text className="text-gray-400 text-[10px] uppercase font-bold">
-                      mins
-                    </Text>
+                    {hasEta && (
+                      <Text className="text-gray-400 text-[10px] uppercase font-bold">
+                        mins
+                      </Text>
+                    )}
                   </View>
                 </View>
               );

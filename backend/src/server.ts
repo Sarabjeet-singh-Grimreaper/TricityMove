@@ -1,4 +1,6 @@
 import dotenv from "dotenv";
+import fs from "fs";
+import path from "path";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import websocket from "@fastify/websocket";
@@ -28,14 +30,28 @@ async function buildServer() {
 
   await fastify.register(websocket);
 
-  fastify.get("/health", async () => ({
-    status: "ok",
-    timestamp: new Date().toISOString(),
-    services: {
-      database: await checkDatabaseConnection(),
-      redis: await checkRedisConnection(),
-    },
-  }));
+  fastify.get("/api/health", async () => {
+    const dbOk = await checkDatabaseConnection();
+    const redisOk = await checkRedisConnection();
+    const isDegraded = !dbOk || !redisOk;
+    return {
+      status: isDegraded ? "degraded" : "healthy",
+      version: "1.0.0",
+      timestamp: new Date().toISOString(),
+      services: {
+        database: dbOk ? "connected" : "disconnected",
+        redis: redisOk ? "connected" : "disconnected",
+      },
+      environment: process.env.NODE_ENV ?? "development",
+      allowMockData: process.env.ALLOW_MOCK_DATA === "true",
+    };
+  });
+
+  fastify.get("/", async (request, reply) => {
+    const htmlPath = path.join(process.cwd(), "public", "index.html");
+    const html = fs.readFileSync(htmlPath, "utf-8");
+    return reply.type("text/html").send(html);
+  });
 
   await fastify.register(stopsRoutes);
   await fastify.register(tripsRoutes);

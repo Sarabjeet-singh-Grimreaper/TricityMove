@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TricityMove - Operations Dashboard</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Leaflet Map CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  
+  <!-- Tailwind Config -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            },
+            surface: {
+              dark: '#0f172a',
+              card: '#1e293b',
+              border: '#334155',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  
+  <style>
+    #map {
+      height: 100vh;
+      width: 100%;
+      background-color: #0f172a;
+    }
+    .leaflet-bar {
+      border: none !important;
+    }
+    .leaflet-control-zoom-in, .leaflet-control-zoom-out {
+      background-color: #1e293b !important;
+      color: #fff !important;
+      border: 1px solid #334155 !important;
+    }
+    .leaflet-control-zoom-in:hover, .leaflet-control-zoom-out:hover {
+      background-color: #334155 !important;
+    }
+  </style>
+</head>
+<body class="bg-surface-dark text-white font-sans overflow-hidden">
+
+  <!-- Dashboard layout wrapper -->
+  <div class="relative flex h-screen w-screen overflow-hidden">
+    
+    <!-- Sidebar -->
+    <div class="w-96 bg-surface-dark border-r border-surface-border flex flex-col z-[1000] relative">
+      <div class="p-5 border-b border-surface-border flex items-center justify-between">
+        <div>
+          <h1 class="text-xl font-black text-white">TricityMove</h1>
+          <p class="text-xs text-gray-400">Chandigarh Transit Fleet Control</p>
+        </div>
+        <div class="flex items-center space-x-1.5 bg-green-500/10 px-2 py-1 rounded text-xs text-green-400 font-bold border border-green-500/20">
+          <div class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></div>
+          <span>LIVE</span>
+        </div>
+      </div>
+      
+      <!-- Search Filter -->
+      <div class="p-4 border-b border-surface-border">
+        <input 
+          id="search-input"
+          type="text" 
+          placeholder="Search sector, route, or stop..." 
+          class="w-full bg-surface-card border border-surface-border rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-brand-500"
+        />
+      </div>
+
+      <!-- Scrollable list content -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- Routes List -->
+        <div>
+          <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Active Routes</h2>
+          <div id="routes-container" class="space-y-2">
+            <!-- Simulated via JS -->
+            <div class="animate-pulse space-y-2">
+              <div class="h-12 bg-surface-card rounded-xl"></div>
+              <div class="h-12 bg-surface-card rounded-xl"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Service Alerts List -->
+        <div>
+          <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Service Alerts</h2>
+          <div id="alerts-container" class="space-y-2">
+            <div class="animate-pulse h-16 bg-surface-card rounded-xl"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Map Viewport -->
+    <div class="flex-1 relative">
+      <div id="map"></div>
+      
+      <!-- Legend/Status overlay -->
+      <div class="absolute bottom-6 right-6 bg-surface-card border border-surface-border p-4 rounded-2xl shadow-2xl z-[1000] max-w-sm">
+        <h3 class="text-sm font-bold text-white mb-2">GPS Freshness Key</h3>
+        <div class="space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="flex items-center"><span class="w-3 h-3 rounded-full bg-green-500 mr-2"></span>Live GPS</span>
+            <span class="text-gray-400">&lt; 90s delay</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="flex items-center"><span class="w-3 h-3 rounded-full bg-blue-500 mr-2"></span>Recent GPS</span>
+            <span class="text-gray-400">90s - 5m delay</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="flex items-center"><span class="w-3 h-3 rounded-full bg-gray-500 mr-2"></span>Timetable-based</span>
+            <span class="text-gray-400">GPS offline</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Initialize Leaflet Map centered on Chandigarh
+    const map = L.map('map', {
+      zoomControl: false
+    }).setView([30.7333, 76.7794], 13);
+
+    // Zoom controls at top right
+    L.control.zoom({ position: 'topright' }).addTo(map);
+
+    // Add CartoDB Dark Matter tile layer for premium dark theme mapping
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      subdomains: 'abcd',
+      maxZoom: 20
+    }).addTo(map);
+
+    // Memory stores
+    const routesData = [];
+    const busMarkers = new Map(); // tripId -> Leaflet marker
+    const stopMarkers = [];
+    let currentPolyline = null;
+    let selectedRouteId = null;
+    let activeWebSockets = new Map(); // routeId -> WebSocket
+
+    // SVG Bus icon helper with rotation capabilities
+    function createBusIcon(bearing, number, status) {
+      const color = status === 'live' ? '#22c55e' : status === 'recently_updated' ? '#3b82f6' : '#64748b';
+      return L.divIcon({
+        className: 'custom-bus-icon',
+        html: `
+          <div style="transform: rotate(${bearing}deg); transition: transform 0.5s ease-out; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px;">
+            <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="18" cy="18" r="15" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="2"/>
+              <path d="M18 7L13 14H23L18 7Z" fill="${color}"/>
+              <rect x="15" y="14" width="6" height="10" fill="${color}"/>
+            </svg>
+            <div style="position: absolute; transform: rotate(-${bearing}deg); font-size: 8px; font-weight: 900; color: #fff; background-color: #0f172a; padding: 2px 4px; border-radius: 4px; border: 1px solid #334155; pointer-events: none; white-space: nowrap;">
+              ${number}
+            </div>
+          </div>
+        `,
+        iconSize: [36, 36],
+        iconAnchor: [18, 18]
+      });
+    }
+
+    // Load active routes
+    async function loadRoutes() {
+      try {
+        const response = await fetch('/api/routes');
+        const data = await response.json();
+        const routesContainer = document.getElementById('routes-container');
+        routesContainer.innerHTML = '';
+
+        data.routes.forEach(route => {
+          routesData.push(route);
+          const el = document.createElement('div');
+          el.className = 'p-3 bg-surface-card hover:bg-slate-700/50 border border-surface-border rounded-xl cursor-pointer transition-colors duration-150 flex items-center justify-between';
+          el.onclick = () => selectRoute(route.id);
+          el.innerHTML = `
+            <div>
+              <span class="bg-brand-600 px-2 py-0.5 rounded text-xs font-bold text-white mr-2">Route ${route.route_number}</span>
+              <p class="text-xs text-gray-400 mt-1 truncate max-w-[200px]">${route.route_name}</p>
+            </div>
+            <span class="text-xs text-brand-500 font-bold">₹${route.fare}</span>
+          `;
+          routesContainer.appendChild(el);
+        });
+      } catch (err) {
+        console.error("Failed to load routes", err);
+      }
+    }
+
+    // Select route and open websocket live feed
+    async function selectRoute(routeId) {
+      if (selectedRouteId === routeId) return;
+      selectedRouteId = routeId;
+
+      // Close previous ws
+      activeWebSockets.forEach((ws, id) => {
+        ws.close();
+      });
+      activeWebSockets.clear();
+
+      // Clear previous polylines & stops
+      if (currentPolyline) map.removeLayer(currentPolyline);
+      stopMarkers.forEach(m => map.removeLayer(m));
+      stopMarkers.length = 0;
+
+      // Fetch route details (stops & polylines)
+      try {
+        const res = await fetch(`/api/routes/${routeId}`);
+        const data = await res.json();
+        const { route } = data;
+
+        // Render polyline path
+        const latlngs = route.coordinates.map(c => [c.lat, c.lng]);
+        currentPolyline = L.polyline(latlngs, { color: '#3b82f6', weight: 4, opacity: 0.8 }).addTo(map);
+        map.fitBounds(currentPolyline.getBounds());
+
+        // Render route stops
+        route.stops.forEach(stop => {
+          const marker = L.circleMarker([stop.lat, stop.lng], {
+            radius: 6,
+            fillColor: '#1e293b',
+            color: '#3b82f6',
+            weight: 2,
+            fillOpacity: 1
+          }).addTo(map);
+          marker.bindPopup(`<b>${stop.stop_name}</b><br/>Sequence: ${stop.stop_sequence}`);
+          stopMarkers.push(marker);
+        });
+
+        // Initialize websocket connection for live telemetry updates
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${window.location.host}/ws/live-buses?route_id=${routeId}`;
+        const ws = new WebSocket(wsUrl);
+
+        ws.onmessage = (event) => {
+          const payload = JSON.parse(event.data);
+          if (payload.type === 'bus_update') {
+            updateBusMarkers(payload.buses);
+          }
+        };
+
+        activeWebSockets.set(routeId, ws);
+      } catch (err) {
+        console.error("Failed to load route details", err);
+      }
+    }
+
+    // Smooth position interpolation animation helper
+    function animateMarker(marker, fromLatLng, toLatLng, duration = 2000) {
+      const start = performance.now();
+      
+      function update(time) {
+        const elapsed = time - start;
+        const progress = Math.min(elapsed / duration, 1);
+        
+        const lat = fromLatLng.lat + (toLatLng.lat - fromLatLng.lat) * progress;
+        const lng = fromLatLng.lng + (toLatLng.lng - fromLatLng.lng) * progress;
+        
+        marker.setLatLng([lat, lng]);
+        
+        if (progress < 1) {
+          requestAnimationFrame(update);
+        }
+      }
+      
+      requestAnimationFrame(update);
+    }
+
+    // Update bus markers on map
+    function updateBusMarkers(buses) {
+      // Find out which buses were removed
+      const updatedTripIds = new Set(buses.map(b => b.tripId));
+      busMarkers.forEach((marker, tripId) => {
+        if (!updatedTripIds.has(tripId)) {
+          map.removeLayer(marker);
+          busMarkers.delete(tripId);
+        }
+      });
+
+      // Update or create markers
+      buses.forEach(bus => {
+        const targetLatLng = L.latLng(bus.lat, bus.lng);
+        const ageSeconds = Math.round((Date.now() - bus.timestamp) / 1000);
+        let status = 'live';
+        if (ageSeconds >= 90 && ageSeconds < 300) status = 'recently_updated';
+        if (ageSeconds >= 300) status = 'stale';
+
+        if (busMarkers.has(bus.tripId)) {
+          const marker = busMarkers.get(bus.tripId);
+          const currentLatLng = marker.getLatLng();
+          
+          // Animate transition
+          animateMarker(marker, currentLatLng, targetLatLng, 2000);
+          
+          // Update icon & popup
+          marker.setIcon(createBusIcon(bus.bearing, bus.routeNumber, status));
+          marker.getPopup().setContent(`
+            <b>Bus ${bus.busNumber}</b> (Route ${bus.routeNumber})<br/>
+            Speed: ${bus.speed} km/h<br/>
+            GPS Delay: ${ageSeconds}s
+          `);
+        } else {
+          // Create marker
+          const marker = L.marker([bus.lat, bus.lng], {
+            icon: createBusIcon(bus.bearing, bus.routeNumber, status)
+          }).addTo(map);
+          marker.bindPopup(`
+            <b>Bus ${bus.busNumber}</b> (Route ${bus.routeNumber})<br/>
+            Speed: ${bus.speed} km/h<br/>
+            GPS Delay: ${ageSeconds}s
+          `);
+          busMarkers.set(bus.tripId, marker);
+        }
+      });
+    }
+
+    // Load active service alerts
+    async function loadAlerts() {
+      try {
+        const response = await fetch('/api/alerts');
+        const data = await response.json();
+        const alertsContainer = document.getElementById('alerts-container');
+        alertsContainer.innerHTML = '';
+
+        if (data.alerts.length === 0) {
+          alertsContainer.innerHTML = `
+            <div class="p-3 bg-surface-card border border-surface-border rounded-xl text-xs text-gray-400 text-center">
+              No active service alerts.
+            </div>
+          `;
+          return;
+        }
+
+        data.alerts.forEach(alert => {
+          const el = document.createElement('div');
+          const border = alert.severity === 'critical' ? 'border-red-500/30' : 'border-yellow-500/30';
+          const badge = alert.severity === 'critical' ? 'bg-red-500/10 text-red-400' : 'bg-yellow-500/10 text-yellow-400';
+          el.className = `p-3 bg-surface-card border ${border} rounded-xl`;
+          el.innerHTML = `
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${badge} uppercase">${alert.severity}</span>
+              <span class="text-[10px] text-gray-500">Alert #${alert.id}</span>
+            </div>
+            <h4 class="font-bold text-xs text-white">${alert.title.en}</h4>
+            <p class="text-[10px] text-gray-400 mt-1">${alert.description.en}</p>
+          `;
+          alertsContainer.appendChild(el);
+        });
+      } catch (err) {
+        console.error("Failed to load alerts", err);
+      }
+    }
+
+    // Initial setups
+    loadRoutes();
+    loadAlerts();
+  </script>
+</body>
+</html>

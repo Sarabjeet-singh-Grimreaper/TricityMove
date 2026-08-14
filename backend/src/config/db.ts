@@ -19,12 +19,17 @@ const knexConfig = {
   },
 };
 
+const allowMock = process.env.ALLOW_MOCK_DATA === "true" && process.env.NODE_ENV !== "production";
 let useMock = false;
 let dbInstance: Knex;
 
 try {
   dbInstance = knex(knexConfig);
 } catch (e) {
+  if (!allowMock) {
+    console.error("Database connection initialization failed. Mock fallbacks are disabled in production.");
+    throw e;
+  }
   console.warn("Failed to initialize knex client, using mock database.");
   useMock = true;
   dbInstance = mockDb;
@@ -43,6 +48,9 @@ function proxifyQueryBuilder(qb: any, tableName: string): any {
                 err.message?.includes("ECONNREFUSED") ||
                 err.message?.includes("AggregateError"))
             ) {
+              if (!allowMock) {
+                throw err;
+              }
               console.warn("Database connection error detected. Switching to Mock DB.");
               useMock = true;
               return mockDb(tableName).then(onfulfilled, onrejected);
@@ -73,6 +81,9 @@ export const db: any = new Proxy((() => {}) as any, {
       const qb = dbInstance(argArray[0]);
       return proxifyQueryBuilder(qb, argArray[0]);
     } catch (e) {
+      if (!allowMock) {
+        throw e;
+      }
       useMock = true;
       return mockDb(argArray[0]);
     }
@@ -94,6 +105,9 @@ export const db: any = new Proxy((() => {}) as any, {
                 err.message?.includes("ECONNREFUSED") ||
                 err.message?.includes("AggregateError"))
             ) {
+              if (!allowMock) {
+                throw err;
+              }
               console.warn("Database connection error on db.raw(). Switching to Mock DB.");
               useMock = true;
               return (mockDb.raw as any)(...args);
@@ -101,6 +115,9 @@ export const db: any = new Proxy((() => {}) as any, {
             throw err;
           });
         } catch (e) {
+          if (!allowMock) {
+            throw e;
+          }
           useMock = true;
           return (mockDb.raw as any)(...args);
         }
@@ -111,14 +128,12 @@ export const db: any = new Proxy((() => {}) as any, {
 });
 
 export async function checkDatabaseConnection(): Promise<boolean> {
-  if (useMock) return true;
+  if (useMock) return false; // Simulated data is not a real connection
   try {
     await dbInstance.raw("SELECT 1");
     return true;
   } catch (error) {
-    console.warn("Database connection failed. Falling back to Mock DB.");
-    useMock = true;
-    return true;
+    return false;
   }
 }
 
@@ -127,7 +142,8 @@ export async function ensurePostGIS(): Promise<void> {
   try {
     await dbInstance.raw("CREATE EXTENSION IF NOT EXISTS postgis");
   } catch (e) {
-    console.warn("PostGIS setup failed. Falling back to Mock DB.");
+    console.warn("PostGIS setup failed.");
+    if (!allowMock) throw e;
     useMock = true;
   }
 }

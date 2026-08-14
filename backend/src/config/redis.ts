@@ -36,6 +36,7 @@ function writeMockRedis(store: any, sets: any) {
   }
 }
 
+const allowMock = process.env.ALLOW_MOCK_DATA === "true" && process.env.NODE_ENV !== "production";
 let useMock = false;
 let redisInstance: any;
 
@@ -47,11 +48,19 @@ try {
   // Listen to connection errors to prevent unhandled process crashes
   redisInstance.on("error", (err: any) => {
     if (!useMock) {
+      if (!allowMock) {
+        console.error("Redis connection error event received. Mock fallback disabled.");
+        return;
+      }
       console.warn("Redis connection error event received. Switching to Mock Redis.");
       useMock = true;
     }
   });
 } catch (e) {
+  if (!allowMock) {
+    console.error("Failed to initialize Redis client. Mock fallback disabled.");
+    throw e;
+  }
   console.warn("Failed to initialize Redis client. Using mock Redis.");
   useMock = true;
 }
@@ -82,6 +91,9 @@ const mockRedis = {
     const { sets } = readMockRedis();
     return sets[key] ?? [];
   },
+  async smembersExpired(key: string) {
+    return [];
+  },
   async mget(...keys: string[]) {
     const { store } = readMockRedis();
     return keys.map((key) => store[key] ?? null);
@@ -96,6 +108,7 @@ export const redis: any = new Proxy({} as any, {
         try {
           await redisInstance.connect();
         } catch (e) {
+          if (!allowMock) throw e;
           console.warn("Redis connection failed on connect(). Falling back to Mock Redis.");
           useMock = true;
         }
@@ -110,6 +123,7 @@ export const redis: any = new Proxy({} as any, {
         const result = value.apply(redisInstance, args);
         if (result instanceof Promise) {
           return result.catch((err) => {
+            if (!allowMock) throw err;
             console.warn(`Redis command failed: ${String(prop)}. Falling back to Mock Redis.`);
             useMock = true;
             const mockFunc = Reflect.get(mockRedis, prop);
@@ -173,14 +187,11 @@ export async function getRouteBusLocations(
 }
 
 export async function checkRedisConnection(): Promise<boolean> {
-  if (useMock) return true;
+  if (useMock) return false; // Mock is not a real connection
   try {
-    await redisInstance.connect();
     await redisInstance.ping();
     return true;
   } catch (error) {
-    console.warn("Redis connection failed. Falling back to Mock Redis.");
-    useMock = true;
-    return true;
+    return false;
   }
 }
