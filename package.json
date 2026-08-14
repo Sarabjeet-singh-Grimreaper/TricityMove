@@ -1,0 +1,21 @@
+{
+  "name": "tricity-bus-app",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "backend:dev": "npm run dev --workspace=backend",
+    "backend:build": "npm run build --workspace=backend",
+    "backend:migrate": "npm run migrate --workspace=backend",
+    "backend:seed": "npm run seed --workspace=backend",
+    "backend:simulate": "npm run simulate-buses --workspace=backend",
+    "frontend:dev": "npm run start --workspace=frontend",
+    "install:all": "npm install"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
