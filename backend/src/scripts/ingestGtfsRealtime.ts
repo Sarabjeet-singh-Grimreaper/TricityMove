@@ -3,12 +3,17 @@ import { transit_realtime } from "gtfs-realtime-bindings";
 import { db } from "../config/db.js";
 import { redis, setBusLocation } from "../config/redis.js";
 import { calculateETAs } from "../services/etaCalculator.js";
-import { parseLineStringWKT } from "../services/mapMatcher.js";
+import { parseLineStringWKT, snapToRoute } from "../services/mapMatcher.js";
 
 dotenv.config();
 
 const GTFS_REALTIME_URL = process.env.GTFS_REALTIME_URL ?? "";
 const POLL_INTERVAL_MS = Number(process.env.GTFS_POLL_INTERVAL_MS ?? 15000);
+
+if (process.env.NODE_ENV === "production" && !GTFS_REALTIME_URL) {
+  console.error("FATAL: GTFS_REALTIME_URL is required in production environment.");
+  process.exit(1);
+}
 
 interface RouteInfo {
   routeId: number;
@@ -22,7 +27,6 @@ interface RouteInfo {
   }>;
 }
 
-// Memory cache for route stop details to avoid querying DB continuously
 const routeCache = new Map<number, RouteInfo>();
 
 async function getRouteDetails(routeId: number): Promise<RouteInfo | null> {
@@ -66,26 +70,51 @@ async function getRouteDetails(routeId: number): Promise<RouteInfo | null> {
   return info;
 }
 
+async function updateFeedHealth(stats: {
+  success: boolean;
+  entityCount: number;
+  vehicleCount: number;
+  lastError: string | null;
+}) {
+  try {
+    const payload = {
+      source: "ctu",
+      last_fetch_at: new Date().toISOString(),
+      last_success_at: stats.success ? new Date().toISOString() : undefined,
+      last_entity_count: stats.entityCount,
+      last_vehicle_count: stats.vehicleCount,
+      last_error: stats.lastError,
+      status: stats.success ? "healthy" : "error",
+    };
+    await redis.set("gps_feed_health:ctu", JSON.stringify(payload));
+  } catch (err) {
+    console.error("Failed to write feed health status to Redis", err);
+  }
+}
+
 async function processFeed() {
   if (!GTFS_REALTIME_URL) {
-    console.warn("GTFS_REALTIME_URL environment variable is not defined. Ingestion idle.");
+    console.warn("GTFS_REALTIME_URL is not configured. Poller idle.");
     return;
   }
 
+  let entityCount = 0;
+  let vehicleCount = 0;
+
   try {
-    console.log(`Fetching GTFS-RT feed from ${GTFS_REALTIME_URL}...`);
+    console.log(`Ingesting GTFS-RT feed from: ${GTFS_REALTIME_URL}`);
     const res = await fetch(GTFS_REALTIME_URL);
     if (!res.ok) {
-      throw new Error(`HTTP Error: ${res.statusText}`);
+      throw new Error(`HTTP fetch error: ${res.status} ${res.statusText}`);
     }
 
     const buffer = await res.arrayBuffer();
     const feed = transit_realtime.FeedMessage.decode(new Uint8Array(buffer));
-
-    console.log(`Successfully parsed GTFS-RT feed. Entities: ${feed.entity.length}`);
+    entityCount = feed.entity.length;
 
     for (const entity of feed.entity) {
       if (entity.vehicle) {
+        vehicleCount++;
         const { vehicle, position, timestamp, trip } = entity.vehicle;
         if (!position || !vehicle) continue;
 
@@ -93,17 +122,19 @@ async function processFeed() {
         const lat = position.latitude;
         const lng = position.longitude;
         const bearing = position.bearing ?? 0;
-        const speed = position.speed ?? 0; // Speed is in meters/sec in GTFS-RT
+        const speed = position.speed ?? 0;
         const speedKmh = Math.round(speed * 3.6);
 
-        // Find matching trip in DB
+        // Find active trip using GTFS string ID or fallbacks
         let activeTrip = null;
         if (trip && trip.tripId) {
-          activeTrip = await db("trips").where("id", Number(trip.tripId)).first();
+          activeTrip = await db("trips").where("gtfs_trip_id", trip.tripId).first();
+          if (!activeTrip && !isNaN(Number(trip.tripId))) {
+            activeTrip = await db("trips").where("id", Number(trip.tripId)).first();
+          }
         }
 
         if (!activeTrip) {
-          // Fallback matching: Find any active trip for this bus registration number
           activeTrip = await db("trips")
             .where("bus_number", vehicleCode)
             .andWhere("status", "active")
@@ -111,8 +142,6 @@ async function processFeed() {
         }
 
         if (!activeTrip) {
-          // If no active trip is matched, we skip live ETA computations
-          console.debug(`Skipped update for vehicle ${vehicleCode}: no active trip match.`);
           continue;
         }
 
@@ -122,8 +151,16 @@ async function processFeed() {
         const coordinates = parseLineStringWKT(routeDetails.polylineWkt);
         if (coordinates.length < 2) continue;
 
-        // Calculate progress along the route path (simplified projection)
-        const progress = 0.5; // Statically project or use map matching
+        // Map Match the GPS coordinate to get actual progress fraction and route distance
+        const match = snapToRoute({ lat, lng }, coordinates);
+
+        // Reject coordinates that snap too far off-route (e.g. > 500 meters)
+        if (match.distanceKm > 0.5) {
+          console.warn(`Vehicle ${vehicleCode} snaps too far off-route (${match.distanceKm.toFixed(2)} km). Ignoring.`);
+          continue;
+        }
+
+        const progress = match.progress;
         const etas = calculateETAs(coordinates, routeDetails.stops, progress);
 
         const etaMap: Record<number, number> = {};
@@ -133,7 +170,7 @@ async function processFeed() {
 
         const ts = timestamp ? Number(timestamp) * 1000 : Date.now();
 
-        // 1. Update Redis cache for real-time WebSocket and API lookups
+        // 1. Write telemetry cache to Redis
         await setBusLocation({
           busNumber: activeTrip.bus_number,
           routeId: activeTrip.route_id,
@@ -147,9 +184,23 @@ async function processFeed() {
           eta: etaMap,
         });
 
-        // 2. Archive to historical vehicle_positions table for metrics
-        const matchedVehicle = await db("vehicles").where("official_vehicle_code", vehicleCode.replace(/-/g, "")).first();
+        // 2. Insert into PostgreSQL positions table if not duplicated
+        const matchedVehicle = await db("vehicles")
+          .where("official_vehicle_code", vehicleCode.replace(/-/g, ""))
+          .orWhere("gtfs_vehicle_id", vehicle.id)
+          .first();
+
         if (matchedVehicle) {
+          // Check for duplicate recorded_at timestamp to ensure idempotency
+          const lastPosition = await db("vehicle_positions")
+            .where("vehicle_id", matchedVehicle.id)
+            .orderBy("recorded_at", "desc")
+            .first();
+
+          if (lastPosition && new Date(lastPosition.recorded_at).getTime() === ts) {
+            continue;
+          }
+
           await db("vehicle_positions").insert({
             vehicle_id: matchedVehicle.id,
             trip_id: activeTrip.id,
@@ -163,18 +214,38 @@ async function processFeed() {
         }
       }
     }
-    console.log("Feed processing iteration completed.");
-  } catch (error) {
-    console.error("Error processing GTFS-RT feed:", error);
+
+    await updateFeedHealth({ success: true, entityCount, vehicleCount, lastError: null });
+    console.log(`Successfully ingested and processed feed updates.`);
+  } catch (error: any) {
+    console.error("GTFS Ingestion cycle error:", error);
+    await updateFeedHealth({ success: false, entityCount, vehicleCount, lastError: error.message || String(error) });
+  }
+}
+
+let processing = false;
+
+async function runOnce() {
+  if (processing) return;
+  processing = true;
+  try {
+    await processFeed();
+  } catch (err) {
+    console.error("Unhanded poller error:", err);
+  } finally {
+    processing = false;
   }
 }
 
 async function start() {
   await redis.connect();
-  console.log(`Starting GTFS-Realtime ingestion worker polling every ${POLL_INTERVAL_MS}ms...`);
-  setInterval(processFeed, POLL_INTERVAL_MS);
-  // Initial run
-  processFeed();
+  console.log(`Starting GTFS-RT ingestion worker loop polling every ${POLL_INTERVAL_MS}ms...`);
+  
+  async function loop() {
+    await runOnce();
+    setTimeout(loop, POLL_INTERVAL_MS);
+  }
+  loop();
 }
 
 start().catch(console.error);

@@ -60,7 +60,7 @@ npm run backend:seed
 npm run backend:dev
 ```
 
-API runs at `http://localhost:3001`. Health check: `GET /health`
+API runs at `http://localhost:3001`. Health check: `GET /api/health`
 
 ### 6. Start bus simulator (separate terminal)
 
@@ -68,9 +68,17 @@ API runs at `http://localhost:3001`. Health check: `GET /health`
 npm run backend:simulate
 ```
 
-Feeds live coordinates into Redis every 3 seconds.
+Feeds live coordinates into Redis every 3 seconds for local mock testing.
 
-### 7. Start frontend
+### 7. Start GTFS-Realtime Ingester (production terminal)
+
+```bash
+npm run backend:ingest-rt
+```
+
+Decodes and match-projects vehicle updates from `GTFS_REALTIME_URL` into database logs and Redis caches.
+
+### 8. Start frontend
 
 ```bash
 cp frontend/.env.example frontend/.env
@@ -85,9 +93,10 @@ Scan the QR code with Expo Go, or press `a` for Android / `i` for iOS simulator.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/health` | Service health check |
+| GET | `/api/health` | Service health check |
 | GET | `/api/stops/nearby?lat=&lng=&radius=` | PostGIS nearby stops (ST_DWithin) |
 | GET | `/api/stops?q=` | Search stops by name/sector |
+| GET | `/api/stops/:id/arrivals` | Stop arrivals list (live GPS or scheduled) |
 | GET | `/api/routes` | List all routes |
 | GET | `/api/routes/:id` | Route detail with polyline + live buses |
 | POST | `/api/trips/plan` | Trip planner (direct + transfer) |

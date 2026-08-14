@@ -5,7 +5,7 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import websocket from "@fastify/websocket";
 import { checkDatabaseConnection, ensurePostGIS } from "./config/db.js";
-import { checkRedisConnection } from "./config/redis.js";
+import { checkRedisConnection, redis } from "./config/redis.js";
 import { stopsRoutes } from "./routes/stops.js";
 import { tripsRoutes } from "./routes/trips.js";
 import { passesRoutes } from "./routes/passes.js";
@@ -33,7 +33,26 @@ async function buildServer() {
   fastify.get("/api/health", async () => {
     const dbOk = await checkDatabaseConnection();
     const redisOk = await checkRedisConnection();
-    const isDegraded = !dbOk || !redisOk;
+    
+    let gpsFeedStatus = "not_configured";
+    let lastVehicleUpdateSeconds: number | null = null;
+    
+    if (redisOk) {
+      try {
+        const feedHealthData = await redis.get("gps_feed_health:ctu");
+        if (feedHealthData) {
+          const feedHealth = JSON.parse(feedHealthData);
+          gpsFeedStatus = feedHealth.status;
+          if (feedHealth.last_success_at) {
+            lastVehicleUpdateSeconds = Math.round((Date.now() - new Date(feedHealth.last_success_at).getTime()) / 1000);
+          }
+        }
+      } catch (err) {
+        gpsFeedStatus = "error";
+      }
+    }
+
+    const isDegraded = !dbOk || !redisOk || gpsFeedStatus === "error";
     return {
       status: isDegraded ? "degraded" : "healthy",
       version: "1.0.0",
@@ -42,6 +61,9 @@ async function buildServer() {
         database: dbOk ? "connected" : "disconnected",
         redis: redisOk ? "connected" : "disconnected",
       },
+      gps_feed: gpsFeedStatus,
+      last_gps_update_seconds: lastVehicleUpdateSeconds,
+      data_mode: process.env.ALLOW_MOCK_DATA === "true" ? "simulated" : "official_live",
       environment: process.env.NODE_ENV ?? "development",
       allowMockData: process.env.ALLOW_MOCK_DATA === "true",
     };
