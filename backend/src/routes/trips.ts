@@ -72,7 +72,13 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
     }
 
     const coordinates = parseLineStringWKT(route.polylineWkt);
-    const liveBuses = await getRouteBusLocations(parsed.data.routeId);
+    const url = new URL(request.url, "http://localhost");
+    const filterBusType = url.searchParams.get("bus_type");
+    
+    const rawLiveBuses = await getRouteBusLocations(parsed.data.routeId);
+    const liveBuses = filterBusType 
+      ? rawLiveBuses.filter(bus => bus.busType === filterBusType)
+      : rawLiveBuses;
 
     return {
       route: {
@@ -93,7 +99,14 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: "Invalid route ID" });
     }
 
-    const liveBuses = await getRouteBusLocations(parsed.data.routeId);
+    const url = new URL(request.url, "http://localhost");
+    const filterBusType = url.searchParams.get("bus_type");
+
+    const rawLiveBuses = await getRouteBusLocations(parsed.data.routeId);
+    const liveBuses = filterBusType 
+      ? rawLiveBuses.filter(bus => bus.busType === filterBusType)
+      : rawLiveBuses;
+
     return { liveBuses, count: liveBuses.length };
   });
 

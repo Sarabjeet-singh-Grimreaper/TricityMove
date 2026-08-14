@@ -74,6 +74,9 @@ async function updateFeedHealth(stats: {
   success: boolean;
   entityCount: number;
   vehicleCount: number;
+  processedCount: number;
+  unmatchedCount: number;
+  lastValidPositionAt: string | null;
   lastError: string | null;
 }) {
   try {
@@ -81,8 +84,11 @@ async function updateFeedHealth(stats: {
       source: "ctu",
       last_fetch_at: new Date().toISOString(),
       last_success_at: stats.success ? new Date().toISOString() : undefined,
+      last_valid_position_at: stats.lastValidPositionAt,
       last_entity_count: stats.entityCount,
       last_vehicle_count: stats.vehicleCount,
+      processed_vehicle_count: stats.processedCount,
+      unmatched_vehicle_count: stats.unmatchedCount,
       last_error: stats.lastError,
       status: stats.success ? "healthy" : "error",
     };
@@ -100,6 +106,9 @@ async function processFeed() {
 
   let entityCount = 0;
   let vehicleCount = 0;
+  let processedCount = 0;
+  let unmatchedCount = 0;
+  let lastValidPositionAt: string | null = null;
 
   try {
     console.log(`Ingesting GTFS-RT feed from: ${GTFS_REALTIME_URL}`);
@@ -142,14 +151,21 @@ async function processFeed() {
         }
 
         if (!activeTrip) {
+          unmatchedCount++;
           continue;
         }
 
         const routeDetails = await getRouteDetails(activeTrip.route_id);
-        if (!routeDetails || routeDetails.stops.length === 0) continue;
+        if (!routeDetails || routeDetails.stops.length === 0) {
+          unmatchedCount++;
+          continue;
+        }
 
         const coordinates = parseLineStringWKT(routeDetails.polylineWkt);
-        if (coordinates.length < 2) continue;
+        if (coordinates.length < 2) {
+          unmatchedCount++;
+          continue;
+        }
 
         // Map Match the GPS coordinate to get actual progress fraction and route distance
         const match = snapToRoute({ lat, lng }, coordinates);
@@ -157,9 +173,11 @@ async function processFeed() {
         // Reject coordinates that snap too far off-route (e.g. > 500 meters)
         if (match.distanceKm > 0.5) {
           console.warn(`Vehicle ${vehicleCode} snaps too far off-route (${match.distanceKm.toFixed(2)} km). Ignoring.`);
+          unmatchedCount++;
           continue;
         }
 
+        processedCount++;
         const progress = match.progress;
         const etas = calculateETAs(coordinates, routeDetails.stops, progress);
 
@@ -169,10 +187,20 @@ async function processFeed() {
         }
 
         const ts = timestamp ? Number(timestamp) * 1000 : Date.now();
+        lastValidPositionAt = new Date(ts).toISOString();
+
+        // Query database to lookup vehicle registry details (AC/non-AC status)
+        const matchedVehicle = await db("vehicles")
+          .where("official_vehicle_code", vehicleCode.replace(/-/g, ""))
+          .orWhere("gtfs_vehicle_id", vehicle.id)
+          .first();
+
+        const busType = matchedVehicle?.bus_type ?? "unknown";
 
         // 1. Write telemetry cache to Redis
         await setBusLocation({
           busNumber: activeTrip.bus_number,
+          busType,
           routeId: activeTrip.route_id,
           tripId: activeTrip.id,
           lat,
@@ -185,11 +213,6 @@ async function processFeed() {
         });
 
         // 2. Insert into PostgreSQL positions table if not duplicated
-        const matchedVehicle = await db("vehicles")
-          .where("official_vehicle_code", vehicleCode.replace(/-/g, ""))
-          .orWhere("gtfs_vehicle_id", vehicle.id)
-          .first();
-
         if (matchedVehicle) {
           // Check for duplicate recorded_at timestamp to ensure idempotency
           const lastPosition = await db("vehicle_positions")
@@ -215,11 +238,27 @@ async function processFeed() {
       }
     }
 
-    await updateFeedHealth({ success: true, entityCount, vehicleCount, lastError: null });
+    await updateFeedHealth({
+      success: true,
+      entityCount,
+      vehicleCount,
+      processedCount,
+      unmatchedCount,
+      lastValidPositionAt,
+      lastError: null,
+    });
     console.log(`Successfully ingested and processed feed updates.`);
   } catch (error: any) {
     console.error("GTFS Ingestion cycle error:", error);
-    await updateFeedHealth({ success: false, entityCount, vehicleCount, lastError: error.message || String(error) });
+    await updateFeedHealth({
+      success: false,
+      entityCount,
+      vehicleCount,
+      processedCount,
+      unmatchedCount,
+      lastValidPositionAt,
+      lastError: error.message || String(error),
+    });
   }
 }
 

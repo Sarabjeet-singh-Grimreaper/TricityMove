@@ -96,6 +96,18 @@ export default function StopDetailsScreen() {
     }
   };
 
+  const getBusTypeBadge = (busType: string) => {
+    switch (busType) {
+      case "ac":
+        return { label: "AC", bg: "bg-blue-500/10 border border-blue-500/25", text: "text-blue-400" };
+      case "non_ac":
+        return { label: "Non-AC", bg: "bg-gray-500/10 border border-gray-500/25", text: "text-gray-400" };
+      case "unknown":
+      default:
+        return { label: "Unknown", bg: "bg-slate-500/10 border border-slate-500/20", text: "text-slate-400" };
+    }
+  };
+
   const handleReportSubmit = () => {
     if (reportDescription.trim().length < 5) {
       Alert.alert("Validation Error", "Please provide a description with at least 5 characters.");
@@ -178,6 +190,7 @@ export default function StopDetailsScreen() {
             keyExtractor={(item, index) => `${item.route_id}-${index}`}
             renderItem={({ item }) => {
               const badge = getConfidenceBadge(item.status);
+              const typeBadge = getBusTypeBadge(item.bus_type);
               const hasEta = item.eta_seconds !== null && item.eta_seconds !== undefined;
               const etaMin = hasEta ? Math.round(item.eta_seconds / 60) : "--";
 
@@ -198,6 +211,11 @@ export default function StopDetailsScreen() {
                       <View className={`px-2 py-0.5 rounded ${badge.bg} mr-2`}>
                         <Text className={`text-[10px] font-bold ${badge.text}`}>
                           {badge.label}
+                        </Text>
+                      </View>
+                      <View className={`px-2 py-0.5 rounded ${typeBadge.bg} mr-2`}>
+                        <Text className={`text-[10px] font-bold ${typeBadge.text}`}>
+                          {typeBadge.label}
                         </Text>
                       </View>
                       {item.vehicle_id && (

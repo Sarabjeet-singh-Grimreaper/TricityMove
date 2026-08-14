@@ -145,6 +145,7 @@ export const BUS_ROUTE_SET_PREFIX = "route:buses:";
 
 export interface BusLocationPayload {
   busNumber: string;
+  busType: "ac" | "non_ac" | "unknown";
   routeId: number;
   tripId: number;
   lat: number;

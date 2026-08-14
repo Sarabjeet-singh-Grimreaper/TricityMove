@@ -90,12 +90,12 @@ export const ROUTES: SeedRoute[] = [
 ];
 
 export const ACTIVE_TRIPS = [
-  { route_number: "206", bus_number: "CH-01-AB-2061", driver_id: "DRV-001" },
-  { route_number: "206", bus_number: "CH-01-AB-2062", driver_id: "DRV-002" },
-  { route_number: "213", bus_number: "CH-01-CD-2131", driver_id: "DRV-003" },
-  { route_number: "213", bus_number: "CH-01-CD-2132", driver_id: "DRV-004" },
-  { route_number: "11", bus_number: "CH-01-EF-0111", driver_id: "DRV-005" },
-  { route_number: "11", bus_number: "CH-01-EF-0112", driver_id: "DRV-006" },
+  { route_number: "206", bus_number: "CH-01-AB-2061", driver_id: "DRV-001", bus_type: "ac" },
+  { route_number: "206", bus_number: "CH-01-AB-2062", driver_id: "DRV-002", bus_type: "non_ac" },
+  { route_number: "213", bus_number: "CH-01-CD-2131", driver_id: "DRV-003", bus_type: "ac" },
+  { route_number: "213", bus_number: "CH-01-CD-2132", driver_id: "DRV-004", bus_type: "non_ac" },
+  { route_number: "11", bus_number: "CH-01-EF-0111", driver_id: "DRV-005", bus_type: "non_ac" },
+  { route_number: "11", bus_number: "CH-01-EF-0112", driver_id: "DRV-006", bus_type: "unknown" },
 ];
 
 export function buildLineStringWKT(coords: Array<{ lat: number; lng: number }>): string {

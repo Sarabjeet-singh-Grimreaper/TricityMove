@@ -156,6 +156,9 @@ export async function stopsRoutes(fastify: FastifyInstance): Promise<void> {
       .where("rs.stop_id", stop.id)
       .select("r.id as route_id", "r.route_number", "r.route_name");
 
+    const url = new URL(request.url, "http://localhost");
+    const filterBusType = url.searchParams.get("bus_type"); // "ac", "non_ac" or null
+
     const arrivals: any[] = [];
 
     for (const r of routesServingStop) {
@@ -163,6 +166,10 @@ export async function stopsRoutes(fastify: FastifyInstance): Promise<void> {
       let liveFound = false;
 
       for (const bus of liveBuses) {
+        if (filterBusType && bus.busType !== filterBusType) {
+          continue;
+        }
+
         if (bus.eta && bus.eta[stop.id] !== undefined) {
           liveFound = true;
           const etaMinutes = bus.eta[stop.id];
@@ -193,6 +200,7 @@ export async function stopsRoutes(fastify: FastifyInstance): Promise<void> {
             route_number: r.route_number,
             destination: r.route_name.split(" → ").pop() || r.route_name,
             vehicle_id: bus.busNumber,
+            bus_type: bus.busType || "unknown",
             eta_seconds: etaMinutes * 60,
             confidence,
             status,
@@ -203,12 +211,12 @@ export async function stopsRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       if (!liveFound) {
-        // Fallback: indicate schedule is unavailable until static timetables are imported
         arrivals.push({
           route_id: r.route_id,
           route_number: r.route_number,
           destination: r.route_name.split(" → ").pop() || r.route_name,
           vehicle_id: null,
+          bus_type: filterBusType || "unknown",
           eta_seconds: null,
           confidence: 0.0,
           status: "unavailable",

@@ -47,11 +47,14 @@ export interface RouteDetail {
   }>;
 }
 
+export type BusType = "ac" | "non_ac" | "unknown";
+
 export interface LiveBus {
   tripId: number;
   busNumber: string;
   routeId: number;
   routeNumber?: string;
+  busType: BusType;
   lat: number;
   lng: number;
   bearing: number;
@@ -66,9 +69,10 @@ export interface StopArrival {
   route_number: string;
   destination: string;
   vehicle_id: string | null;
-  eta_seconds: number;
+  bus_type: BusType;
+  eta_seconds: number | null;
   confidence: number;
-  status: "live" | "recently_updated" | "stale" | "schedule";
+  status: "live" | "recently_updated" | "stale" | "schedule" | "unavailable";
   basis: "gps_prediction" | "schedule";
   age_seconds: number | null;
 }

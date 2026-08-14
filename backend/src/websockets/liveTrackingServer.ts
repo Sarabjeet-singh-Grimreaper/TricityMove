@@ -117,6 +117,7 @@ async function buildLiveUpdates(routeId: number): Promise<LiveBusUpdate[]> {
       busNumber: loc.busNumber,
       routeId: loc.routeId,
       routeNumber: route.route_number,
+      busType: loc.busType || "unknown",
       lat: loc.lat,
       lng: loc.lng,
       bearing: loc.bearing,

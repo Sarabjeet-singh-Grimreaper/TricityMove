@@ -83,8 +83,8 @@ export async function seed(knex: Knex): Promise<void> {
         name_hi: nameHi,
         name_pa: namePa,
         direction: nameEn.includes("ISBT") ? "Terminal" : "Inbound",
-        shelter_available: Math.random() > 0.3,
-        accessible: Math.random() > 0.5,
+        shelter_available: null,
+        accessible: null,
         landmark_description: `Near ${stop.sector_code} market/landmark`,
         verified_at: new Date(),
         geom: knex.raw(`ST_GeomFromText(?, 4326)`, [
@@ -143,7 +143,10 @@ export async function seed(knex: Knex): Promise<void> {
         registration_number: trip.bus_number,
         operator: "CTU",
         status: "active",
-        accessibility_features: JSON.stringify({ wheelchair_accessible: true }),
+        bus_type: (trip as any).bus_type || "unknown",
+        verified: false,
+        data_source: "simulation",
+        accessibility_features: JSON.stringify({ wheelchair_accessible: null }),
       })
       .returning("id");
 

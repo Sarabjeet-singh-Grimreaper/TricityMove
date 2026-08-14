@@ -36,6 +36,7 @@ async function buildServer() {
     
     let gpsFeedStatus = "not_configured";
     let lastVehicleUpdateSeconds: number | null = null;
+    let gpsMetrics = null;
     
     if (redisOk) {
       try {
@@ -43,13 +44,32 @@ async function buildServer() {
         if (feedHealthData) {
           const feedHealth = JSON.parse(feedHealthData);
           gpsFeedStatus = feedHealth.status;
-          if (feedHealth.last_success_at) {
-            lastVehicleUpdateSeconds = Math.round((Date.now() - new Date(feedHealth.last_success_at).getTime()) / 1000);
+          gpsMetrics = {
+            last_fetch_at: feedHealth.last_fetch_at,
+            last_success_at: feedHealth.last_success_at,
+            last_valid_position_at: feedHealth.last_valid_position_at,
+            entity_count: feedHealth.last_entity_count,
+            vehicle_count: feedHealth.last_vehicle_count,
+            processed_vehicle_count: feedHealth.processed_vehicle_count,
+            unmatched_vehicle_count: feedHealth.unmatched_vehicle_count,
+          };
+          if (feedHealth.last_valid_position_at) {
+            lastVehicleUpdateSeconds = Math.round((Date.now() - new Date(feedHealth.last_valid_position_at).getTime()) / 1000);
           }
         }
       } catch (err) {
         gpsFeedStatus = "error";
       }
+    }
+
+    function getDataMode(): string {
+      if (process.env.ALLOW_MOCK_DATA === "true") {
+        return "simulated";
+      }
+      if (process.env.GTFS_REALTIME_URL) {
+        return "official_live";
+      }
+      return "schedule_only";
     }
 
     const isDegraded = !dbOk || !redisOk || gpsFeedStatus === "error";
@@ -62,8 +82,9 @@ async function buildServer() {
         redis: redisOk ? "connected" : "disconnected",
       },
       gps_feed: gpsFeedStatus,
+      gps_metrics: gpsMetrics,
       last_gps_update_seconds: lastVehicleUpdateSeconds,
-      data_mode: process.env.ALLOW_MOCK_DATA === "true" ? "simulated" : "official_live",
+      data_mode: getDataMode(),
       environment: process.env.NODE_ENV ?? "development",
       allowMockData: process.env.ALLOW_MOCK_DATA === "true",
     };

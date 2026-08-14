@@ -62,8 +62,8 @@ const mockStops = STOPS.map((stop, index) => {
     name_hi: HINDI_TRANSLATIONS[nameEn] || nameEn,
     name_pa: PUNJABI_TRANSLATIONS[nameEn] || nameEn,
     direction: nameEn.includes("ISBT") ? "Terminal" : "Inbound",
-    shelter_available: index % 2 === 0,
-    accessible: index % 3 !== 0,
+    shelter_available: null,
+    accessible: null,
     landmark_description: `Near ${stop.sector_code} market/landmark`,
     verified_at: new Date(),
   };
@@ -122,7 +122,10 @@ const mockVehicles = ACTIVE_TRIPS.map((trip, index) => ({
   registration_number: trip.bus_number,
   operator: "CTU",
   status: "active",
-  accessibility_features: { wheelchair_accessible: true },
+  bus_type: (trip as any).bus_type || "unknown",
+  verified: false,
+  data_source: "simulation",
+  accessibility_features: { wheelchair_accessible: null },
 }));
 
 const mockVehiclePositions: any[] = [];

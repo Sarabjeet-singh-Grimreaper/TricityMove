@@ -13,6 +13,7 @@ interface ActiveTrip {
   tripId: number;
   routeId: number;
   busNumber: string;
+  busType: "ac" | "non_ac" | "unknown";
   coordinates: Array<{ lat: number; lng: number }>;
   progress: number;
   direction: 1 | -1;
@@ -28,11 +29,13 @@ interface ActiveTrip {
 async function loadActiveTrips(): Promise<ActiveTrip[]> {
   const trips = await db("trips as t")
     .join("routes as r", "r.id", "t.route_id")
+    .leftJoin("vehicles as v", "v.official_vehicle_code", db.raw("REPLACE(t.bus_number, '-', '')"))
     .where("t.status", "active")
     .select(
       "t.id as trip_id",
       "t.bus_number",
       "t.route_id",
+      db.raw("COALESCE(v.bus_type, 'unknown') as bus_type"),
       db.raw("ST_AsText(r.polyline_path) as polyline_wkt")
     );
 
@@ -58,6 +61,7 @@ async function loadActiveTrips(): Promise<ActiveTrip[]> {
       tripId: trip.trip_id,
       routeId: trip.route_id,
       busNumber: trip.bus_number,
+      busType: trip.bus_type,
       coordinates,
       progress: Math.random() * 0.8,
       direction: 1,
@@ -139,6 +143,7 @@ async function simulate(): Promise<void> {
 
       await setBusLocation({
         busNumber: trip.busNumber,
+        busType: trip.busType,
         routeId: trip.routeId,
         tripId: trip.tripId,
         lat: position.lat,

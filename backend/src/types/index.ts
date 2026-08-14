@@ -69,11 +69,14 @@ export interface Pass {
   is_active: boolean;
 }
 
+export type BusType = "ac" | "non_ac" | "unknown";
+
 export interface LiveBusUpdate {
   tripId: number;
   busNumber: string;
   routeId: number;
   routeNumber: string;
+  busType: BusType;
   lat: number;
   lng: number;
   bearing: number;
