@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback, useState } from "react";
 import { getLiveBusWebSocketUrl, type LiveBus } from "@/lib/api";
 import { BusPositionSmoother } from "@/lib/kalmanFilter";
 import { useTransitStore } from "@/store/useTransitStore";
+import * as Location from "expo-location";
 
 interface SmoothedBus extends LiveBus {
   smoothedLat: number;
@@ -93,7 +94,6 @@ export function useUserLocation() {
     setLoading(true);
     setError(null);
     try {
-      const Location = await import("expo-location");
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
         setError("Location permission denied");

@@ -192,7 +192,7 @@ export default function StopDetailsScreen() {
               const badge = getConfidenceBadge(item.status);
               const typeBadge = getBusTypeBadge(item.bus_type);
               const hasEta = item.eta_seconds !== null && item.eta_seconds !== undefined;
-              const etaMin = hasEta ? Math.round(item.eta_seconds / 60) : "--";
+              const etaMin = hasEta ? Math.round(item.eta_seconds! / 60) : "--";
 
               return (
                 <View

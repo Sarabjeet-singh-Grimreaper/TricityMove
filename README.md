@@ -23,71 +23,94 @@ tricity-bus-app/
 
 ## Quick Start
 
-### Prerequisites
+You can run this application in two modes:
+1. **Zero-Config Mock Mode (Recommended for quick testing)**: Runs instantly without PostgreSQL/PostGIS or Redis database installations.
+2. **Full Production Stack**: Runs with local Docker-based PostgreSQL/PostGIS and Redis services.
 
+---
+
+### Method A: Zero-Config Mock Mode (No Database/Redis required!)
+
+This mode uses a built-in mock database (`mockDb.ts`) and writes real-time simulated bus locations to a local file-based store (`.mock_redis.json`).
+
+1. **Install dependencies**:
+   ```bash
+   npm install
+   ```
+
+2. **Configure backend**:
+   Create `backend/.env` and make sure it has:
+   ```env
+   ALLOW_MOCK_DATA=true
+   ```
+
+3. **Start backend API**:
+   ```bash
+   npm run backend:dev
+   ```
+   *The server will fall back to mock databases automatically upon detecting connection failures.*
+
+4. **Start the bus simulator** (in a separate terminal):
+   ```bash
+   npm run backend:simulate
+   ```
+   *This starts generating real-time bus positions and ETAs for all 6 active buses every 3 seconds, writing them to `.mock_redis.json`.*
+
+5. **Start frontend**:
+   ```bash
+   cp frontend/.env.example frontend/.env
+   npm run frontend:dev
+   ```
+
+---
+
+### Method B: Full Production Stack
+
+#### Prerequisites
 - Node.js 18+
-- Docker Desktop (for PostgreSQL + Redis)
-- Expo Go app (for mobile testing) or Android/iOS emulator
+- Docker Desktop
+- Expo Go app or emulator
 
-### 1. Start infrastructure
+1. **Start infrastructure**:
+   ```bash
+   docker compose up -d
+   ```
 
-```bash
-docker compose up -d
-```
+2. **Install dependencies**:
+   ```bash
+   npm install
+   ```
 
-### 2. Install dependencies
+3. **Configure backend**:
+   ```bash
+   cp backend/.env.example backend/.env
+   ```
 
-```bash
-npm install
-```
+4. **Run migrations & seed database**:
+   ```bash
+   npm run backend:migrate
+   ```
+   ```bash
+   npm run backend:seed
+   ```
 
-### 3. Configure backend
+5. **Start backend API**:
+   ```bash
+   npm run backend:dev
+   ```
 
-```bash
-cp backend/.env.example backend/.env
-```
+6. **Start bus simulator** (or GTFS-Realtime Ingester):
+   ```bash
+   npm run backend:simulate
+   ```
 
-### 4. Run migrations & seed data
+7. **Start frontend**:
+   ```bash
+   cp frontend/.env.example frontend/.env
+   npm run frontend:dev
+   ```
 
-```bash
-npm run backend:migrate
-npm run backend:seed
-```
-
-### 5. Start backend API
-
-```bash
-npm run backend:dev
-```
-
-API runs at `http://localhost:3001`. Health check: `GET /api/health`
-
-### 6. Start bus simulator (separate terminal)
-
-```bash
-npm run backend:simulate
-```
-
-Feeds live coordinates into Redis every 3 seconds for local mock testing.
-
-### 7. Start GTFS-Realtime Ingester (production terminal)
-
-```bash
-npm run backend:ingest-rt
-```
-
-Decodes and match-projects vehicle updates from `GTFS_REALTIME_URL` into database logs and Redis caches.
-
-### 8. Start frontend
-
-```bash
-cp frontend/.env.example frontend/.env
-npm run frontend:dev
-```
-
-Scan the QR code with Expo Go, or press `a` for Android / `i` for iOS simulator.
-
-> **Note:** For physical devices, set `EXPO_PUBLIC_API_URL` to your machine's LAN IP (e.g. `http://192.168.1.5:3001`).
+> **Note:** For physical devices, set `EXPO_PUBLIC_API_URL` in `frontend/.env` to your machine's LAN IP (e.g. `http://192.168.1.5:3001`).
 
 ## API Endpoints
 
