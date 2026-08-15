@@ -1,13 +1,13 @@
-# Tricity Bus — Chandigarh Transit Tracking App
+# Tricity SmartBus — Chandigarh Transit Tracking App
 
-A production-grade MVP for real-time public transit tracking in the Chandigarh Tricity area (Chandigarh, Panchkula, Mohali), modeled after trycityBUS.
+A modern, useful, trustworthy, and commercial-quality public transport application for Chandigarh, Mohali, Panchkula, Zirakpur, and the wider Tricity region.
 
 ## Architecture
 
 ```
 tricity-bus-app/
-├── backend/          # Fastify API + WebSocket + PostGIS + Redis
-├── frontend/         # Expo React Native app (Expo Router)
+├── backend/          # Fastify API + WebSockets + PostGIS + Redis + Live Ingest Validation
+├── frontend/         # Expo React Native app (Expo Router, Zustand, React Query)
 └── docker-compose.yml
 ```
 
@@ -15,23 +15,30 @@ tricity-bus-app/
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | React Native, Expo 54, Expo Router, NativeWind, TanStack Query, Zustand |
-| Maps | react-native-maps (Google Maps) |
-| Backend | Node.js, Fastify, TypeScript, WebSocket |
-| Database | PostgreSQL + PostGIS (Knex migrations) |
-| Cache | Redis (ioredis) for live bus telemetry |
-
-## Quick Start
-
-You can run this application in two modes:
-1. **Zero-Config Mock Mode (Recommended for quick testing)**: Runs instantly without PostgreSQL/PostGIS or Redis database installations.
-2. **Full Production Stack**: Runs with local Docker-based PostgreSQL/PostGIS and Redis services.
+| **Frontend** | React Native, Expo 54, Expo Router, NativeWind (Tailwind), TanStack Query, Zustand |
+| **Maps** | react-native-maps (Google Maps) |
+| **Backend** | Fastify, TypeScript, WebSockets |
+| **Database** | PostgreSQL + PostGIS (Knex migrations) |
+| **Cache** | Redis (live bus telemetry and subscription routing) |
 
 ---
 
-### Method A: Zero-Config Mock Mode (No Database/Redis required!)
+## Key Features
 
-This mode uses a built-in mock database (`mockDb.ts`) and writes real-time simulated bus locations to a local file-based store (`.mock_redis.json`).
+1. **Passenger-First Home:** Simple layout centering on destination search, saved places, nearby stops, and service diagnostics instead of a heavy full-screen map.
+2. **Unified Search & Debounced Explore:** Debounced searching (250–400ms) with sector, landmark, route, and stop filtering.
+3. **Resilient WebSockets & REST Fallbacks:** Dual-channel telemetry tracking with exponential reconnect backoffs, AppState monitoring, and automatic REST polling fallback if WebSockets are unreachable.
+4. **Data Trust Boundaries:** Enforced `DATA_MODE=demo | schedule_only | official_live` boundaries where production rejects mock datasets. Telemetry checks snap coordinates and reject stale/impossible GPS jumps.
+5. **Localization:** Ready with English, Hindi (हिन्दी), and Punjabi (ਪੰਜਾਬੀ) toggle foundations.
+6. **Pass Safeguards:** Clear warnings marking passes as prototype tickets to prevent travel misuse.
+7. **Developer Diagnostics:** Built-in network check to prevent localhost connection errors on physical Android devices.
+
+---
+
+## Quick Start
+
+### Method A: Zero-Config Mock Mode (No Local Databases Required)
+Runs instantly by writing simulated live coordinates to a local file store.
 
 1. **Install dependencies**:
    ```bash
@@ -39,58 +46,59 @@ This mode uses a built-in mock database (`mockDb.ts`) and writes real-time simul
    ```
 
 2. **Configure backend**:
-   Create `backend/.env` and make sure it has:
+   Create `backend/.env` containing:
    ```env
    ALLOW_MOCK_DATA=true
+   DATA_MODE=demo
    ```
 
 3. **Start backend API**:
    ```bash
    npm run backend:dev
    ```
-   *The server will fall back to mock databases automatically upon detecting connection failures.*
 
 4. **Start the bus simulator** (in a separate terminal):
    ```bash
    npm run backend:simulate
    ```
-   *This starts generating real-time bus positions and ETAs for all 6 active buses every 3 seconds, writing them to `.mock_redis.json`.*
 
-5. **Start frontend**:
+5. **Start frontend Metro bundler**:
    ```bash
-   cp frontend/.env.example frontend/.env
-   npm run frontend:dev
+   cd frontend
+   npx expo start --clear --lan
    ```
+   *Scan the metro QR code using the **Expo Go** app on your phone.*
 
 ---
 
 ### Method B: Full Production Stack
 
 #### Prerequisites
-- Node.js 18+
-- Docker Desktop
-- Expo Go app or emulator
+* Node.js 18+
+* Docker Desktop
+* Expo Go app installed on your physical device
 
-1. **Start infrastructure**:
+1. **Start Docker infrastructure**:
    ```bash
    docker compose up -d
    ```
 
 2. **Install dependencies**:
    ```bash
-   npm install
+   npm run install:all
    ```
 
-3. **Configure backend**:
-   ```bash
-   cp backend/.env.example backend/.env
-   ```
+3. **Configure environment files**:
+   *   Copy `backend/.env.example` to `backend/.env`
+   *   Copy `frontend/.env.example` to `frontend/.env` and update the host addresses:
+       ```env
+       EXPO_PUBLIC_API_URL=http://YOUR_COMPUTER_LAN_IP:3001
+       EXPO_PUBLIC_WS_URL=ws://YOUR_COMPUTER_LAN_IP:3001
+       ```
 
-4. **Run migrations & seed database**:
+4. **Run migrations & seed GTFS data**:
    ```bash
    npm run backend:migrate
-   ```
-   ```bash
    npm run backend:seed
    ```
 
@@ -99,70 +107,31 @@ This mode uses a built-in mock database (`mockDb.ts`) and writes real-time simul
    npm run backend:dev
    ```
 
-6. **Start bus simulator** (or GTFS-Realtime Ingester):
+6. **Start frontend Metro bundler**:
    ```bash
-   npm run backend:simulate
+   cd frontend
+   npx expo start --clear --lan
    ```
 
-7. **Start frontend**:
-   ```bash
-   cp frontend/.env.example frontend/.env
-   npm run frontend:dev
-   ```
-
-> **Note:** For physical devices, set `EXPO_PUBLIC_API_URL` in `frontend/.env` to your machine's LAN IP (e.g. `http://192.168.1.5:3001`).
-
-## API Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/health` | Service health check |
-| GET | `/api/stops/nearby?lat=&lng=&radius=` | PostGIS nearby stops (ST_DWithin) |
-| GET | `/api/stops?q=` | Search stops by name/sector |
-| GET | `/api/stops/:id/arrivals` | Stop arrivals list (live GPS or scheduled) |
-| GET | `/api/routes` | List all routes |
-| GET | `/api/routes/:id` | Route detail with polyline + live buses |
-| POST | `/api/trips/plan` | Trip planner (direct + transfer) |
-| GET | `/api/passes/types` | Available pass types |
-| POST | `/api/passes/purchase` | Purchase digital pass |
-| WS | `/ws/live-buses?route_id=X` | Real-time bus location stream |
-
-## Seed Data — Tricity Routes
-
-| Route | Path |
-|-------|------|
-| **206** | ISBT 17 → Sector 35 → Sector 43 → Mohali Phase 7 → Landran |
-| **213** | ISBT 43 → Sector 22 → Sector 17 → Housing Board → Panchkula Sec 5 |
-| **11** | PGI → Panjab University → Sector 17 → Tribune Chowk → Zirakpur |
-
-6 active buses are seeded across these routes for live simulation.
-
-## Frontend Screens
-
-1. **Home / Map** — Fullscreen map, nearby stops, route search, live bus markers
-2. **Route Details** — Route polyline overlay, live buses with Kalman-smoothed movement, stop ETAs
-3. **Trip Planner** — Origin/destination search, direct and transfer route options with fare
-4. **Digital Pass** — Purchase CTU passes, dynamic QR with live clock overlay
+---
 
 ## Development Scripts
 
 ```bash
-npm run backend:dev        # Start API server (watch mode)
-npm run backend:simulate   # Bus location simulator
-npm run backend:migrate    # Run DB migrations
-npm run backend:seed       # Seed GTFS data
+npm run backend:dev        # Start API server in watch mode
+npm run backend:simulate   # Run simulated telemetry loop (demo mode)
+npm run backend:ingest-rt  # Start the GTFS-RT real-time ingestion worker
+npm run backend:migrate    # Run PostgreSQL migrations
+npm run backend:seed       # Seed GTFS routes and stops
 npm run frontend:dev       # Start Expo dev server
 ```
 
-## Google Maps Setup
-
-Add your API key in `frontend/app.json`:
-
-```json
-"ios": { "config": { "googleMapsApiKey": "YOUR_KEY" } },
-"android": { "config": { "googleMaps": { "apiKey": "YOUR_KEY" } } }
-```
+## Diagnostics Screen
+Access the **Profile** tab and click on **Diagnostics & Network** to view:
+* Active LAN API and WebSocket host addresses.
+* Localhost detection warning (active if Native device tries to access standard `127.0.0.1`).
+* Server database and cache connectivity states.
+* Telemetry subscription log and websocket health.
 
 ## License
-
 MIT

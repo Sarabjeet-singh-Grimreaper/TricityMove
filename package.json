@@ -12,6 +12,7 @@
     "backend:migrate": "npm run migrate --workspace=backend",
     "backend:seed": "npm run seed --workspace=backend",
     "backend:simulate": "npm run simulate-buses --workspace=backend",
+    "backend:ingest-rt": "npm run ingest-rt --workspace=backend",
     "frontend:dev": "npm run start --workspace=frontend",
     "install:all": "npm install"
   },
