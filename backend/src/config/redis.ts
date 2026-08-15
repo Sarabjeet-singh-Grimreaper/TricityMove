@@ -83,6 +83,13 @@ const mockRedis = {
     }
     writeMockRedis(store, sets);
   },
+  async srem(key: string, value: string) {
+    const { store, sets } = readMockRedis();
+    if (sets[key]) {
+      sets[key] = sets[key].filter((v: string) => v !== value);
+    }
+    writeMockRedis(store, sets);
+  },
   async get(key: string) {
     const { store } = readMockRedis();
     return store[key] ?? null;
@@ -155,6 +162,11 @@ export interface BusLocationPayload {
   progress: number;
   timestamp: number;
   eta?: Record<number, number>;
+  source: "simulated" | "gtfs_rt" | "official";
+  dataStatus: "live" | "recent" | "stale" | "simulated" | "unavailable";
+  confidence?: number;
+  recordedAt: number;
+  receivedAt: number;
 }
 
 export async function setBusLocation(
@@ -182,9 +194,27 @@ export async function getRouteBusLocations(
   const keys = tripIds.map((id: any) => `${BUS_LOCATION_PREFIX}${id}`);
   const values = await redis.mget(...keys);
 
-  return values
-    .filter((v: any): v is string => v !== null)
-    .map((v: any) => JSON.parse(v) as BusLocationPayload);
+  const activeLocations: BusLocationPayload[] = [];
+  const staleTripIds: string[] = [];
+
+  for (let i = 0; i < values.length; i++) {
+    const val = values[i];
+    const tripId = tripIds[i];
+    if (val === null) {
+      staleTripIds.push(String(tripId));
+    } else {
+      activeLocations.push(JSON.parse(val) as BusLocationPayload);
+    }
+  }
+
+  // Clean up stale trip IDs from route set to keep membership clean
+  if (staleTripIds.length > 0) {
+    for (const staleId of staleTripIds) {
+      await redis.srem(`${BUS_ROUTE_SET_PREFIX}${routeId}`, staleId);
+    }
+  }
+
+  return activeLocations;
 }
 
 export async function checkRedisConnection(): Promise<boolean> {

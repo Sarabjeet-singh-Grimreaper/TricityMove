@@ -210,6 +210,11 @@ async function processFeed() {
           progress,
           timestamp: ts,
           eta: etaMap,
+          source: "gtfs_rt",
+          dataStatus: "live",
+          confidence: 0.95,
+          recordedAt: ts,
+          receivedAt: Date.now(),
         });
 
         // 2. Insert into PostgreSQL positions table if not duplicated

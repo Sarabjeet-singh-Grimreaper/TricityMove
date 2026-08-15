@@ -37,7 +37,11 @@
   },
   "devDependencies": {
     "@babel/core": "^7.26.0",
+    "@babel/plugin-transform-class-properties": "^7.29.7",
+    "@babel/plugin-transform-private-methods": "^7.29.7",
+    "@babel/plugin-transform-private-property-in-object": "^7.29.7",
     "@types/react": "~19.1.10",
+    "babel-preset-expo": "^57.0.7",
     "typescript": "^5.7.2"
   },
   "private": true

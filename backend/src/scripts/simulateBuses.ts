@@ -107,56 +107,78 @@ async function simulate(): Promise<void> {
     process.exit(1);
   }
 
-  setInterval(async () => {
-    for (const trip of activeTrips) {
-      const increment = calculateProgressIncrement(
-        trip.coordinates,
-        SPEED_KMH,
-        UPDATE_INTERVAL_MS
-      );
+  let running = false;
+  async function tick() {
+    if (running) return;
+    running = true;
+    try {
+      for (const trip of activeTrips) {
+        // Individual randomized speed per bus (18 - 36 KMH)
+        const speed = (trip as any).speedKmh || (18 + Math.random() * 18);
+        if (!(trip as any).speedKmh) {
+          (trip as any).speedKmh = speed;
+        }
 
-      trip.progress += increment * trip.direction;
+        const increment = calculateProgressIncrement(
+          trip.coordinates,
+          speed,
+          UPDATE_INTERVAL_MS
+        );
 
-      if (trip.progress >= 1) {
-        trip.progress = 1;
-        trip.direction = -1;
-      } else if (trip.progress <= 0) {
-        trip.progress = 0;
-        trip.direction = 1;
+        trip.progress += increment * trip.direction;
+
+        if (trip.progress >= 1) {
+          trip.progress = 1;
+          trip.direction = -1;
+        } else if (trip.progress <= 0) {
+          trip.progress = 0;
+          trip.direction = 1;
+        }
+
+        const { position, bearing } = interpolateAlongPath(
+          trip.coordinates,
+          trip.progress
+        );
+
+        const etas = calculateETAs(
+          trip.coordinates,
+          trip.routeStops,
+          trip.progress
+        );
+
+        const etaMap: Record<number, number> = {};
+        for (const eta of etas) {
+          etaMap[eta.stopId] = eta.etaMinutes;
+        }
+
+        await setBusLocation({
+          busNumber: trip.busNumber,
+          busType: trip.busType,
+          routeId: trip.routeId,
+          tripId: trip.tripId,
+          lat: position.lat,
+          lng: position.lng,
+          bearing,
+          speed,
+          progress: trip.progress,
+          timestamp: Date.now(),
+          eta: etaMap,
+          source: "simulated",
+          dataStatus: "simulated",
+          confidence: 0.8,
+          recordedAt: Date.now(),
+          receivedAt: Date.now(),
+        });
       }
-
-      const { position, bearing } = interpolateAlongPath(
-        trip.coordinates,
-        trip.progress
-      );
-
-      const etas = calculateETAs(
-        trip.coordinates,
-        trip.routeStops,
-        trip.progress
-      );
-
-      const etaMap: Record<number, number> = {};
-      for (const eta of etas) {
-        etaMap[eta.stopId] = eta.etaMinutes;
-      }
-
-      await setBusLocation({
-        busNumber: trip.busNumber,
-        busType: trip.busType,
-        routeId: trip.routeId,
-        tripId: trip.tripId,
-        lat: position.lat,
-        lng: position.lng,
-        bearing,
-        speed: SPEED_KMH,
-        progress: trip.progress,
-        timestamp: Date.now(),
-        eta: etaMap,
-      });
+    } catch (err) {
+      console.error("Simulation tick failed:", err);
+    } finally {
+      running = false;
     }
-  }, UPDATE_INTERVAL_MS);
+    setTimeout(tick, UPDATE_INTERVAL_MS);
+  }
 
+  tick();
   console.log(`Simulating ${activeTrips.length} buses every ${UPDATE_INTERVAL_MS}ms`);
 }
 

@@ -22,14 +22,17 @@ function NavigationGuard() {
   const hasCompletedOnboarding = useTransitStore((s) => s.hasCompletedOnboarding);
 
   useEffect(() => {
-    const inOnboarding = segments[0] === "onboarding";
-    if (!hasCompletedOnboarding && !inOnboarding) {
-      // Redirect to onboarding screen on first launch
-      router.replace("/onboarding");
-    } else if (hasCompletedOnboarding && inOnboarding) {
-      // Redirect back to home if they somehow open onboarding again
-      router.replace("/");
-    }
+    const timer = setTimeout(() => {
+      const inOnboarding = segments[0] === "onboarding";
+      if (!hasCompletedOnboarding && !inOnboarding) {
+        // Redirect to onboarding screen on first launch
+        router.replace("/onboarding");
+      } else if (hasCompletedOnboarding && inOnboarding) {
+        // Redirect back to home if they somehow open onboarding again
+        router.replace("/");
+      }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [hasCompletedOnboarding, segments]);
 
   return null;

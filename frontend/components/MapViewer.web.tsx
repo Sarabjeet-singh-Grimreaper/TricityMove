@@ -48,7 +48,7 @@ export function MapViewer({
 
     return (
       <svg
-        style={StyleSheet.absoluteFillObject}
+        style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
       >
