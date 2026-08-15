@@ -1,16 +1,18 @@
 import React from "react";
 import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { useTransitStore } from "@/store/useTransitStore";
 import { AlertTriangle, Info, ShieldAlert, RefreshCw } from "lucide-react-native";
 import { api, type ServiceAlert } from "@/lib/api";
+import { theme } from "@/lib/theme";
+import { ScreenContainer } from "@/components/SharedComponents";
 
 export default function AlertsScreen() {
   const isDarkMode = useTransitStore((s) => s.isDarkMode);
-  const textColor = isDarkMode ? "text-white" : "text-gray-900";
-  const mutedColor = isDarkMode ? "text-slate-400" : "text-gray-500";
-  const bgCard = isDarkMode ? "bg-slate-800" : "bg-white";
+  const textColor = isDarkMode ? theme.colors.text.dark : theme.colors.text.light;
+  const mutedColor = isDarkMode ? theme.colors.text.mutedDark : theme.colors.text.mutedLight;
+  const bgCard = isDarkMode ? theme.colors.card.dark : theme.colors.card.light;
+  const borderCol = isDarkMode ? theme.colors.border.dark : theme.colors.border.light;
 
   const { data, isLoading, isError, refetch, isRefetching } = useQuery({
     queryKey: ["service-alerts"],
@@ -24,53 +26,56 @@ export default function AlertsScreen() {
     switch (severity) {
       case "critical":
         return {
-          border: "border-red-500/30 bg-red-500/10",
-          icon: <ShieldAlert size={20} color="#ef4444" />,
+          border: `border-red-500/30 ${isDarkMode ? "bg-red-950/20" : "bg-red-50"}`,
+          icon: <ShieldAlert size={20} color={theme.colors.disruptionRed} />,
           titleText: "text-red-500",
+          color: theme.colors.disruptionRed,
         };
       case "warning":
         return {
-          border: "border-amber-500/30 bg-amber-500/10",
-          icon: <AlertTriangle size={20} color="#f59e0b" />,
-          titleText: "text-amber-600 dark:text-amber-500",
+          border: `border-amber-500/30 ${isDarkMode ? "bg-amber-950/20" : "bg-amber-50"}`,
+          icon: <AlertTriangle size={20} color={theme.colors.staleAmber} />,
+          titleText: "text-amber-500",
+          color: theme.colors.staleAmber,
         };
       default:
         return {
-          border: "border-blue-500/30 bg-blue-500/10",
-          icon: <Info size={20} color="#3b82f6" />,
+          border: `border-blue-500/30 ${isDarkMode ? "bg-blue-950/20" : "bg-blue-50"}`,
+          icon: <Info size={20} color={theme.colors.acBlue} />,
           titleText: "text-blue-500",
+          color: theme.colors.acBlue,
         };
     }
   };
 
-  const renderItem = ({ item }: { item: ServiceAlert }) => {
+  const renderItem = ({ item }: { item: any }) => {
     const style = getSeverityStyle(item.severity);
     const title = item.title?.en ?? "Alert";
     const desc = item.description?.en ?? "";
-    const isSimulated = item.source === "simulation" || item.status === "mocked" || !item.source;
+    
+    // Check fields returned from the updated backend
+    const isVerified = item.verification_state === "verified";
+    const isDemo = item.demo_live_status === "demo";
 
     return (
-      <View className={`p-4 rounded-xl border mb-3 flex-row items-start ${style.border} ${bgCard}`}>
-        <View className="mt-0.5">{style.icon}</View>
-        <View className="ml-3 flex-1">
-          <View className="flex-row items-center flex-wrap">
-            <Text className={`font-bold text-sm mr-2 ${style.titleText}`}>{title}</Text>
-            {isSimulated ? (
-              <View className="bg-purple-500/10 border border-purple-500/30 px-1.5 py-0.5 rounded">
-                <Text className="text-purple-500 text-[10px] font-bold">Demo alert · not official</Text>
+      <View style={[styles.alertCard, { backgroundColor: bgCard, borderColor: borderCol }]}>
+        <View style={styles.cardHeader}>
+          <View style={styles.iconContainer}>{style.icon}</View>
+          <View style={{ flex: 1, marginLeft: theme.spacing.md }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, flexWrap: "wrap" }}>
+              <Text style={[styles.alertTitle, { color: style.color }]}>{title}</Text>
+              
+              <View style={[styles.badgeStyle, { backgroundColor: isVerified ? "rgba(34, 197, 94, 0.15)" : "rgba(168, 85, 247, 0.15)" }]}>
+                <Text style={[styles.badgeText, { color: isVerified ? theme.colors.liveGreen : theme.colors.demoPurple }]}>
+                  {isVerified ? "Verified Official" : "Demo Mode"}
+                </Text>
               </View>
-            ) : (
-              <View className="bg-green-500/10 border border-green-500/30 px-1.5 py-0.5 rounded">
-                <Text className="text-green-500 text-[10px] font-bold">Official CTU</Text>
-              </View>
-            )}
-          </View>
-          <Text className={`text-xs mt-1.5 leading-relaxed ${isDarkMode ? "text-gray-300" : "text-gray-700"}`}>
-            {desc}
-          </Text>
-          <View className="flex-row items-center mt-2.5">
-            <Text style={styles.metaText} className={mutedColor}>
-              Source: {item.source || "Unknown"} • Severity: {item.severity.toUpperCase()}
+            </View>
+
+            <Text style={[styles.alertDesc, { color: textColor }]}>{desc}</Text>
+            
+            <Text style={[styles.metaText, { color: mutedColor }]}>
+              Source: {item.source || "Unknown"} · Severity: {item.severity.toUpperCase()}
             </Text>
           </View>
         </View>
@@ -79,40 +84,39 @@ export default function AlertsScreen() {
   };
 
   return (
-    <SafeAreaView edges={["top", "bottom"]} style={[styles.container, isDarkMode ? styles.darkBg : styles.lightBg]} className="flex-1">
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-slate-700/20">
-        <Text className={`text-lg font-bold ${textColor}`}>Disruptions & Service Status</Text>
-        <Pressable onPress={() => refetch()} className="p-1">
+    <ScreenContainer edges={["top", "bottom"]}>
+      <View style={[styles.header, { borderBottomColor: borderCol }]}>
+        <Text style={[styles.title, { color: textColor }]}>Service Disruptions</Text>
+        <Pressable onPress={() => refetch()} style={styles.refreshBtn}>
           {isRefetching ? (
-            <ActivityIndicator size="small" color="#f59e0b" />
+            <ActivityIndicator size="small" color={theme.colors.primary} />
           ) : (
-            <RefreshCw size={18} color="#f59e0b" />
+            <RefreshCw size={18} color={theme.colors.primary} />
           )}
         </Pressable>
       </View>
 
       {isLoading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color="#f59e0b" />
-          <Text className={`mt-2 text-sm ${mutedColor}`}>Loading service alerts...</Text>
+        <View style={styles.center as any}>
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+          <Text style={[styles.loadingText as any, { color: mutedColor }]}>Loading service alerts...</Text>
         </View>
       ) : isError ? (
-        <View className="flex-1 items-center justify-center p-6 text-center">
-          <AlertTriangle size={48} color="#ef4444" />
-          <Text className={`text-base font-bold mt-3 ${textColor}`}>Unable to load alerts</Text>
-          <Text className={`text-sm text-center mt-1 mb-4 ${mutedColor}`}>
-            Please check your network connection and try again.
+        <View style={styles.center as any}>
+          <AlertTriangle size={48} color={theme.colors.disruptionRed} />
+          <Text style={[styles.loadingText as any, { color: textColor, fontWeight: "700" }]}>Unable to load alerts</Text>
+          <Text style={{ color: mutedColor, fontSize: 13, textAlign: "center", marginTop: 4 }}>
+            Check your network connection and try again.
           </Text>
-          <Pressable onPress={() => refetch()} className="bg-brand-500 bg-amber-500 px-4 py-2 rounded-xl">
-            <Text className="text-white font-bold text-sm">Retry</Text>
-          </Pressable>
         </View>
       ) : alerts.length === 0 ? (
-        <View className="flex-1 items-center justify-center p-6">
-          <Info size={48} color="#f59e0b" />
-          <Text className={`text-base font-bold mt-3 ${textColor}`}>No Active Disruptions</Text>
-          <Text className={`text-sm text-center mt-1 ${mutedColor}`}>
-            All tricity transit routes are currently operating normally.
+        <View style={styles.center as any}>
+          <Info size={48} color={theme.colors.primary} />
+          <Text style={[styles.loadingText as any, { color: textColor, fontWeight: "700" }]}>
+            No verified service alerts are available.
+          </Text>
+          <Text style={{ color: mutedColor, fontSize: 13, textAlign: "center", marginTop: 4 }}>
+            All tricity transit services are operating normally.
           </Text>
         </View>
       ) : (
@@ -120,17 +124,78 @@ export default function AlertsScreen() {
           data={alerts}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
-          contentContainerStyle={{ padding: 16 }}
+          contentContainerStyle={styles.listContent as any}
           showsVerticalScrollIndicator={false}
         />
       )}
-    </SafeAreaView>
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  darkBg: { backgroundColor: "#0f172a" },
-  lightBg: { backgroundColor: "#f8fafc" },
-  metaText: { fontSize: 10, fontWeight: "500" },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    borderBottomWidth: 1,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: "900",
+  },
+  refreshBtn: {
+    padding: theme.spacing.sm,
+  },
+  listContent: {
+    padding: theme.spacing.lg,
+    paddingBottom: theme.spacing.xl * 2,
+  },
+  alertCard: {
+    borderWidth: 1,
+    borderRadius: theme.borderRadius.lg,
+    padding: theme.spacing.md,
+    marginBottom: theme.spacing.md,
+  },
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+  },
+  iconContainer: {
+    marginTop: 2,
+  },
+  alertTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  alertDesc: {
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 6,
+  },
+  metaText: {
+    fontSize: 10,
+    fontWeight: "600",
+    marginTop: theme.spacing.md,
+  },
+  badgeStyle: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  badgeText: {
+    fontSize: 9,
+    fontWeight: "900",
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: theme.spacing.xl,
+  },
+  loadingText: {
+    fontSize: 15,
+    marginTop: theme.spacing.md,
+  },
 });

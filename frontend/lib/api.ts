@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { Platform } from "react-native";
 
 const API_URL =
   process.env.EXPO_PUBLIC_API_URL ??
@@ -9,6 +10,10 @@ const WS_URL =
   process.env.EXPO_PUBLIC_WS_URL ??
   Constants.expoConfig?.extra?.wsUrl ??
   "ws://localhost:3001";
+
+export const isLocalhostNetworkConfigInvalid =
+  Platform.OS !== "web" &&
+  (API_URL.includes("localhost") || API_URL.includes("127.0.0.1"));
 
 export interface Coordinate {
   lat: number;
@@ -62,6 +67,17 @@ export interface LiveBus {
   progress: number;
   timestamp: number;
   etas: Array<{ stopId: number; stopName: string; etaMinutes: number }>;
+  source?: "simulated" | "static_schedule" | "official_gtfs" | "official_gtfs_rt" | "operator_api" | "user_report" | "unknown";
+  dataMode?: "simulated" | "schedule_only" | "official_live" | "degraded" | "unavailable";
+  dataStatus?: "live" | "recent" | "stale" | "simulated" | "unavailable" | "unknown";
+  recordedAt?: string;
+  receivedAt?: string;
+  ageSeconds?: number;
+  confidence?: number | null;
+  routeMatchStatus?: "matched" | "weak" | "off_route" | "unknown";
+  directionStatus?: "correct" | "wrong" | "unknown";
+  lastKnownStop?: string;
+  nextStop?: string;
 }
 
 export interface StopArrival {

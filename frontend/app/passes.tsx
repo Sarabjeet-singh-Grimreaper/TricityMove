@@ -64,10 +64,18 @@ export default function PassesScreen() {
       className={`flex-1 ${isDarkMode ? "bg-surface-dark" : "bg-gray-50"}`}
       contentContainerClassName="px-4 pt-4 pb-8"
     >
-      <View className="flex-row items-center mb-4">
+      <View className="flex-row items-center mb-1">
         <Ticket size={24} color="#3b82f6" />
         <Text className={`text-lg font-bold ml-2 ${textColor}`}>
           CTU Digital Pass
+        </Text>
+      </View>
+      <View className="bg-red-500/10 border border-red-500/30 rounded-xl p-3.5 mb-4 mt-2">
+        <Text className="text-red-500 font-black text-sm uppercase tracking-wider">
+          Digital passes are not available yet
+        </Text>
+        <Text className="text-gray-400 text-xs mt-1 leading-relaxed font-semibold">
+          This prototype does not issue valid CTU tickets. Any QR code generated here is purely for demonstration purposes and cannot be used for transit.
         </Text>
       </View>
 
@@ -76,17 +84,20 @@ export default function PassesScreen() {
           <View className="flex-row items-center mb-2">
             <CheckCircle size={18} color="#22c55e" />
             <Text className="text-green-400 font-semibold ml-2 capitalize">
-              {activePass.passType} Pass Active
+              {activePass.passType} Pass (Prototype)
             </Text>
           </View>
 
-          <View className={`p-4 rounded-xl my-4 ${isDarkMode ? "bg-white" : "bg-gray-100"}`}>
+          <View className={`p-4 rounded-xl my-4 ${isDarkMode ? "bg-white" : "bg-gray-100"} items-center`}>
             <QRCode
               value={qrValue}
               size={200}
               backgroundColor="white"
               color="#0f172a"
             />
+            <Text className="text-red-600 font-extrabold text-xs mt-2 tracking-wider">
+              PROTOTYPE · NOT A TICKET
+            </Text>
           </View>
 
           <Text className={`font-mono text-sm mb-1 ${textColor}`}>
@@ -102,8 +113,8 @@ export default function PassesScreen() {
 
           <View className="flex-row items-center mt-2">
             <Shield size={14} color="#64748b" />
-            <Text className="text-gray-400 text-xs ml-1">
-              Live timestamp prevents screenshot reuse
+            <Text className="text-red-400 text-xs font-bold ml-1">
+              INVALID FOR ACTUAL TRAVEL
             </Text>
           </View>
 

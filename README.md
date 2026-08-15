@@ -7,7 +7,7 @@ A production-grade MVP for real-time public transit tracking in the Chandigarh T
 ```
 tricity-bus-app/
 ├── backend/          # Fastify API + WebSocket + PostGIS + Redis
-├── frontend/         # Expo React Native app (Expo Router v3)
+├── frontend/         # Expo React Native app (Expo Router)
 └── docker-compose.yml
 ```
 
@@ -15,7 +15,7 @@ tricity-bus-app/
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | React Native, Expo 52, Expo Router, NativeWind, TanStack Query, Zustand |
+| Frontend | React Native, Expo 54, Expo Router, NativeWind, TanStack Query, Zustand |
 | Maps | react-native-maps (Google Maps) |
 | Backend | Node.js, Fastify, TypeScript, WebSocket |
 | Database | PostgreSQL + PostGIS (Knex migrations) |

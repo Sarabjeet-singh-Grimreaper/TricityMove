@@ -196,6 +196,7 @@ export async function getRouteBusLocations(
 
   const activeLocations: BusLocationPayload[] = [];
   const staleTripIds: string[] = [];
+  const isDemoMode = (process.env.DATA_MODE ?? "demo") === "demo";
 
   for (let i = 0; i < values.length; i++) {
     const val = values[i];
@@ -203,7 +204,11 @@ export async function getRouteBusLocations(
     if (val === null) {
       staleTripIds.push(String(tripId));
     } else {
-      activeLocations.push(JSON.parse(val) as BusLocationPayload);
+      const payload = JSON.parse(val) as BusLocationPayload;
+      if (!isDemoMode && (payload.source === "simulated" || payload.dataStatus === "simulated")) {
+        continue;
+      }
+      activeLocations.push(payload);
     }
   }
 

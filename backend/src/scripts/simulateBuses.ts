@@ -97,6 +97,10 @@ function calculateProgressIncrement(
 
 async function simulate(): Promise<void> {
   console.log("Starting bus simulation engine...");
+  if ((process.env.DATA_MODE ?? "demo") !== "demo") {
+    console.log("DATA_MODE is not set to 'demo'. Exiting simulator.");
+    process.exit(0);
+  }
 
   await redis.connect();
   const activeTrips = await loadActiveTrips();

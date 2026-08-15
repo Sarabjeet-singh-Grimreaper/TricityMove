@@ -63,16 +63,22 @@ async function buildServer() {
     }
 
     function getDataMode(): string {
-      if (process.env.ALLOW_MOCK_DATA === "true") {
-        return "simulated";
+      const mode = process.env.DATA_MODE ?? "demo";
+      if (mode === "demo") {
+        return "demo";
       }
-      if (process.env.GTFS_REALTIME_URL) {
-        return "official_live";
+      if (mode === "official_live") {
+        // Only return official_live if we have valid recent GPS updates (within 5 minutes)
+        if (gpsFeedStatus === "healthy" && lastVehicleUpdateSeconds !== null && lastVehicleUpdateSeconds <= 300) {
+          return "official_live";
+        }
+        return "schedule_only";
       }
       return "schedule_only";
     }
 
-    const isDegraded = !dbOk || !redisOk || gpsFeedStatus === "error";
+    const currentMode = getDataMode();
+    const isDegraded = !dbOk || !redisOk || (process.env.DATA_MODE === "official_live" && currentMode !== "official_live");
     return {
       status: isDegraded ? "degraded" : "healthy",
       version: "1.0.0",
@@ -84,9 +90,8 @@ async function buildServer() {
       gps_feed: gpsFeedStatus,
       gps_metrics: gpsMetrics,
       last_gps_update_seconds: lastVehicleUpdateSeconds,
-      data_mode: getDataMode(),
+      data_mode: currentMode,
       environment: process.env.NODE_ENV ?? "development",
-      allowMockData: process.env.ALLOW_MOCK_DATA === "true",
     };
   });
 
@@ -108,6 +113,10 @@ async function buildServer() {
 }
 
 async function start() {
+  if (process.env.NODE_ENV === "production" && (process.env.DATA_MODE ?? "demo") === "demo") {
+    console.error("FATAL ERROR: DATA_MODE cannot be set to 'demo' in production environments.");
+    process.exit(1);
+  }
   try {
     await ensurePostGIS();
 

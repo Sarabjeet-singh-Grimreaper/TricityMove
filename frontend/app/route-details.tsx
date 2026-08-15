@@ -22,10 +22,28 @@ export default function RouteDetailsScreen() {
     refetchInterval: 15_000,
   });
 
-  const { smoothedBuses, connected } = useLiveBuses(id);
+  const { smoothedBuses, connectionState } = useLiveBuses(id);
 
   const route = routeQuery.data?.route;
   const textColor = isDarkMode ? "text-white" : "text-gray-900";
+
+  const getStatusIndicator = () => {
+    switch (connectionState) {
+      case "connected":
+        return { text: "Live updates active", color: "#22c55e" };
+      case "connecting":
+        return { text: "Connecting to GPS...", color: "#3b82f6" };
+      case "reconnecting":
+        return { text: "Retrying connection...", color: "#fbbf24" };
+      case "stale":
+        return { text: "Live updates stale", color: "#f59e0b" };
+      case "offline":
+      default:
+        return { text: "GPS offline · Timetable mode", color: "#ef4444" };
+    }
+  };
+
+  const statusInfo = getStatusIndicator();
 
   const stopsWithEta = useMemo(() => {
     if (!route?.stops) return [];
@@ -75,27 +93,29 @@ export default function RouteDetailsScreen() {
 
       <View className="flex-1 px-4 pt-4">
         <View className="flex-row items-center justify-between mb-3">
-          <View>
+          <View style={{ flex: 1 }}>
             <View className="flex-row items-center">
-              <View className="bg-brand-600 px-3 py-1 rounded-lg mr-2">
+              <View className="bg-brand-600 px-3 py-1 rounded-lg mr-2 bg-amber-500">
                 <Text className="text-white font-bold text-lg">
                   Route {route.route_number}
                 </Text>
               </View>
-              <Text className="text-green-400 font-medium">
+              <Text className="text-green-400 font-semibold">
                 ₹{route.fare}
               </Text>
             </View>
-            <Text className={`text-sm mt-1 ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}>
+            <Text className={`text-sm mt-1 font-bold ${isDarkMode ? "text-gray-200" : "text-gray-900"}`}>
               {route.route_name}
+            </Text>
+            <Text style={{ fontSize: 11, fontWeight: "800", color: statusInfo.color, marginTop: 4 }}>
+              {statusInfo.text}
             </Text>
           </View>
           <View className="flex-row items-center">
-            <Bus size={16} color={connected ? "#22c55e" : "#64748b"} />
+            <Bus size={16} color={statusInfo.color} />
             <Text
-              className={`ml-1 text-sm font-medium ${
-                connected ? "text-green-400" : "text-gray-500"
-              }`}
+              style={{ color: statusInfo.color }}
+              className="ml-1 text-sm font-black"
             >
               {smoothedBuses.length} live
             </Text>

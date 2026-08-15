@@ -62,13 +62,18 @@ export async function alertsRoutes(fastify: FastifyInstance): Promise<void> {
     });
 
     // Parse JSON strings back to JSON objects for localized clients
-    const parsedAlerts = filteredAlerts.map((alert: any) => ({
-      ...alert,
-      title: typeof alert.title === "string" ? JSON.parse(alert.title) : alert.title,
-      description: typeof alert.description === "string" ? JSON.parse(alert.description) : alert.description,
-      affected_routes: typeof alert.affected_routes === "string" ? JSON.parse(alert.affected_routes) : alert.affected_routes,
-      affected_stops: typeof alert.affected_stops === "string" ? JSON.parse(alert.affected_stops) : alert.affected_stops,
-    }));
+    const parsedAlerts = filteredAlerts.map((alert: any) => {
+      const isDemo = (process.env.DATA_MODE ?? "demo") === "demo";
+      return {
+        ...alert,
+        title: typeof alert.title === "string" ? JSON.parse(alert.title) : alert.title,
+        description: typeof alert.description === "string" ? JSON.parse(alert.description) : alert.description,
+        affected_routes: typeof alert.affected_routes === "string" ? JSON.parse(alert.affected_routes) : alert.affected_routes,
+        affected_stops: typeof alert.affected_stops === "string" ? JSON.parse(alert.affected_stops) : alert.affected_stops,
+        verification_state: isDemo ? "unverified" : "verified",
+        demo_live_status: isDemo ? "demo" : "live",
+      };
+    });
 
     return { alerts: parsedAlerts, count: parsedAlerts.length };
   });
